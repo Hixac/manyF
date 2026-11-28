@@ -18,6 +18,7 @@
         packages = with pkgs; [
           odin
           ols
+          gdb
         ];
       };
     };
