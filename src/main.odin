@@ -33,28 +33,27 @@ main :: proc() {
     if !ok do os.exit(1)
 
     server, err := srv.start_tcp_server("127.0.0.1", cast(u16)port)
+    defer srv.stop_tcp_server(&server)
     if err != .NONE {
         fmt.println(err)
         fmt.println(px.errno())
         os.exit(1)
     }
-    defer srv.stop_tcp_server(&server)
 
     for {
         client, err_srv := clt.accept_client(&server)
-        if err_srv != .NONE {
-            fmt.println(err)
+        if err_srv != nil {
+            fmt.println(err_srv)
             os.exit(1)
         }
 
         buf, err_clt := clt.receive(&client)
-        if err_srv != .NONE {
-            fmt.println(err)
+        defer delete(buf)
+        if err_clt != nil {
+            fmt.println(err_clt)
             os.exit(1)
         }
 
         http.parse_http(&buf)
-
-        delete(buf)
     }
 }
