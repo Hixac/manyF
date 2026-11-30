@@ -6,6 +6,7 @@ import "core:strconv"
 import srv "server"
 import clt "client"
 import px "core:sys/posix"
+import "http"
 
 help :: proc() {
     fmt.printfln("%s: [0 >= PORT >= 65536]", os.args[0])
@@ -52,6 +53,8 @@ main :: proc() {
             os.exit(1)
         }
 
-        fmt.printfln("%s", buf)
+        http.parse_http(&buf)
+
+        delete(buf)
     }
 }

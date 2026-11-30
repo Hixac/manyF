@@ -25,6 +25,7 @@ accept_client :: proc(server: ^srv.Server) -> (Client, srv.Error) {
 }
 
 BUFFER_SIZE :: 1024
+// return allocated on the heap \[dynamic\]byte that needs to be freed later
 receive :: proc(client: ^Client) -> ([dynamic]byte, srv.Error) {
     buf, err := make([dynamic]byte, BUFFER_SIZE)
     if err != .None do return {}, .AT_MAKE
