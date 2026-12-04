@@ -1,8 +1,8 @@
 package http
 
-import "core:slice"
-import "core:unicode"
+import "core:unicode/utf8"
 import "core:fmt"
+import "core:unicode"
 import "core:strings"
 import "core:strconv"
 
@@ -35,28 +35,64 @@ Method :: enum {
     TRACE,
 }
 
-parse_http :: proc(raw_text: ^[dynamic]byte) -> (r: Request, err: HttpErrors) {
+parse_http_request :: proc(raw_text: ^[dynamic]byte) -> (r: Request, err: HttpErrors) {
     r.text = strings.clone_from_bytes(raw_text[:])
     rr := RawRequest { text = &r.text, offset = 0 }
 
-    method_str := eat_word(&rr)
+    method_str := eat_word(&rr) or_return
     method, ok := match_method(method_str)
     if !ok do return r, .MALFORMED_HTTP_REQUEST
 
     eat(&rr, " ") or_return
 
-    target := parse_request_target(&rr, method) or_return
+    target := request_target(&rr, method) or_return
 
     eat(&rr, " ") or_return
 
     major, minor := http_version(&rr) or_return
-    fmt.println(major, minor)
+
+    if match_symbol(&rr, ' ') do eat(&rr, " ") or_return
+    fields := field_line(&rr) or_return
+    fmt.println(fields)
 
     return r, .NONE
 }
 
+@(private)
+match_symbol :: proc(rr: ^RawRequest, sym: u8) -> bool {
+    return rr.text[rr.offset] == sym
+}
+
+@(private)
+field_line :: proc(rr: ^RawRequest) -> (fields: map[string]string, err: HttpErrors) {
+    fields = make(map[string]string)
+
+    for !match_symbol(rr, '\n') {
+        name := field_name(rr) or_return
+        eat(rr, ":") or_return
+        if match_symbol(rr, ' ') do eat(rr, " ") or_return
+        value := field_value(rr) or_return  // it will prob eat up the ows sym so there's need to trim value
+        eat(rr, "\n") or_return
+
+        fields[name] = value
+    }
+
+    return fields, .NONE
+}
+
+@(private)
+field_name :: proc(rr: ^RawRequest) -> (string, HttpErrors) {
+    return eat_word(rr, ':')
+}
+
+@(private)
+field_value :: proc(rr: ^RawRequest) -> (string, HttpErrors) {
+    return eat_word(rr, '\n')
+}
+
+@(private)
 http_version :: proc(rr: ^RawRequest) -> (major, minor: int, err: HttpErrors) {
-    http_name := eat_word(rr, '/')
+    http_name := eat_word(rr, '/') or_return
     if !strings.equal_fold(http_name, "http") {
         return major, minor, .MALFORMED_HTTP_REQUEST
     }
@@ -70,24 +106,24 @@ http_version :: proc(rr: ^RawRequest) -> (major, minor: int, err: HttpErrors) {
 }
 
 @(private)
-parse_request_target :: proc(rr: ^RawRequest, method: Method) -> (target: string, err: HttpErrors) {
+request_target :: proc(rr: ^RawRequest, method: Method) -> (target: string, err: HttpErrors) {
     switch method {
     case .GET, .POST, .PUT, .PATCH, .DELETE, .HEAD, .QUERY, .TRACE:
-        _, query := origin_form(rr)
+        _, query := origin_form(rr) or_return
         target = query
     case .CONNECT:
-        target = eat_word(rr)
+        target = eat_word(rr) or_return
     case .OPTIONS:
-        target = eat_word(rr)
+        target = eat_word(rr) or_return
     }
 
     return target, err
 }
 
 @(private)
-origin_form :: proc(rr: ^RawRequest) -> (host: string, query: string) {
+origin_form :: proc(rr: ^RawRequest) -> (host: string, query: string, err: HttpErrors) {
     host = trim_host(rr)
-    query = eat_word(rr)
+    query = eat_word(rr) or_return
     return
 }
 
@@ -137,7 +173,7 @@ match_method :: proc(repr: string) -> (Method, bool) {
 }
 
 @(private)
-eat_word :: proc(rr: ^RawRequest, until: u8 = ' ') -> (word: string) {
+eat_word :: proc(rr: ^RawRequest, until: u8 = ' ') -> (word: string, err: HttpErrors) {
     for i := rr.offset; i < len(rr.text); i += 1 {
         if rr.text[i] == until {
             word = rr.text[rr.offset:i]
@@ -146,7 +182,22 @@ eat_word :: proc(rr: ^RawRequest, until: u8 = ' ') -> (word: string) {
         }
     }
 
-    return word
+    if len(word) == 0 do return word, .MALFORMED_HTTP_REQUEST
+    return word, .NONE
+}
+
+@(private)
+eat_until_crlf :: proc(rr: ^RawRequest) -> (word: string, err: HttpErrors) {
+    for i := rr.offset; i < len(rr.text) - 1; i += 1 {
+        if rr.text[i] == '\r' && rr.text[i - 1] == '\n' {
+            word = rr.text[rr.offset:i]
+            rr.offset = i
+            break
+        }
+    }
+
+    if len(word) == 0 do return word, .MALFORMED_HTTP_REQUEST
+    return word, .NONE
 }
 
 @(private)
