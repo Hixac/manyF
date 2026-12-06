@@ -20,8 +20,6 @@
             version = "dev-2026-12";
             inherit (oldAttrs) src;
           }))
-          ols
-          gdb
         ];
       };
     };

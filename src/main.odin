@@ -54,6 +54,7 @@ main :: proc() {
             os.exit(1)
         }
 
-        http.parse_http_request(&buf)  // ignores status-line
+        r, err := http.parse_http_request(&buf)  // ignores status-line
+        fmt.println(err)
     }
 }

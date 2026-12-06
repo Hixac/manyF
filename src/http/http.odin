@@ -1,6 +1,5 @@
 package http
 
-import "core:unicode/utf8"
 import "core:fmt"
 import "core:unicode"
 import "core:strings"
@@ -50,10 +49,10 @@ parse_http_request :: proc(raw_text: ^[dynamic]byte) -> (r: Request, err: HttpEr
     eat(&rr, " ") or_return
 
     major, minor := http_version(&rr) or_return
+    eat_crlf(&rr) or_return
 
-    if match_symbol(&rr, ' ') do eat(&rr, " ") or_return
     fields := field_line(&rr) or_return
-    fmt.println(fields)
+    eat_crlf(&rr) or_return
 
     return r, .NONE
 }
@@ -67,12 +66,12 @@ match_symbol :: proc(rr: ^RawRequest, sym: u8) -> bool {
 field_line :: proc(rr: ^RawRequest) -> (fields: map[string]string, err: HttpErrors) {
     fields = make(map[string]string)
 
-    for !match_symbol(rr, '\n') {
+    for !match_crlf(rr) {
         name := field_name(rr) or_return
         eat(rr, ":") or_return
         if match_symbol(rr, ' ') do eat(rr, " ") or_return
         value := field_value(rr) or_return  // it will prob eat up the ows sym so there's need to trim value
-        eat(rr, "\n") or_return
+        eat_crlf(rr) or_return
 
         fields[name] = value
     }
@@ -87,7 +86,7 @@ field_name :: proc(rr: ^RawRequest) -> (string, HttpErrors) {
 
 @(private)
 field_value :: proc(rr: ^RawRequest) -> (string, HttpErrors) {
-    return eat_word(rr, '\n')
+    return eat_until_crlf(rr)
 }
 
 @(private)
@@ -174,26 +173,28 @@ match_method :: proc(repr: string) -> (Method, bool) {
 
 @(private)
 eat_word :: proc(rr: ^RawRequest, until: u8 = ' ') -> (word: string, err: HttpErrors) {
-    for i := rr.offset; i < len(rr.text); i += 1 {
-        if rr.text[i] == until {
-            word = rr.text[rr.offset:i]
-            rr.offset = i
-            break
+    old := rr.offset
+    for !is_at_end(rr) {
+        rr.offset += 1
+        if rr.text[rr.offset] == until {
+            word = rr.text[old:rr.offset]
+            return word, .NONE
         }
     }
 
-    if len(word) == 0 do return word, .MALFORMED_HTTP_REQUEST
-    return word, .NONE
+    return word, .MALFORMED_HTTP_REQUEST
 }
 
 @(private)
 eat_until_crlf :: proc(rr: ^RawRequest) -> (word: string, err: HttpErrors) {
-    for i := rr.offset; i < len(rr.text) - 1; i += 1 {
-        if rr.text[i] == '\r' && rr.text[i - 1] == '\n' {
-            word = rr.text[rr.offset:i]
-            rr.offset = i
-            break
+    old := rr.offset
+    for {
+        rr.offset += 1
+        if match_crlf(rr) {
+            return rr.text[old:rr.offset], .NONE
         }
+
+        if is_at_end(rr) do break
     }
 
     if len(word) == 0 do return word, .MALFORMED_HTTP_REQUEST
@@ -227,6 +228,26 @@ eat :: proc(rr: ^RawRequest, word: string) -> HttpErrors {
 }
 
 @(private)
+eat_crlf :: proc(rr: ^RawRequest) -> HttpErrors {
+    if rr.text[rr.offset] == '\r' && rr.text[rr.offset + 1] == '\n' {
+        rr.offset += 2
+        return .NONE
+    }
+    return .MALFORMED_HTTP_REQUEST
+}
+
+@(private)
+match_crlf :: proc(rr: ^RawRequest) -> bool {
+    if rr.text[rr.offset] == '\r' && rr.text[rr.offset + 1] == '\n' do return true
+    return false
+}
+
+@(private)
 eat_key :: proc(rr: ^RawRequest, key: string) -> (value: string) {
     return value
+}
+
+@(private)
+is_at_end :: proc(rr: ^RawRequest) -> bool {
+    return len(rr.text) < rr.offset
 }
