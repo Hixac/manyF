@@ -16,7 +16,10 @@
     perSystem = { pkgs, ... }: {
       devShells.default = pkgs.mkShell {
         packages = with pkgs; [
-          odin
+          (odin.overrideAttrs (oldAttrs: {
+            version = "dev-2026-12";
+            inherit (oldAttrs) src;
+          }))
           ols
           gdb
         ];
