@@ -1,14 +1,8 @@
 package http
 
-import "core:fmt"
 import "core:unicode"
 import "core:strings"
 import "core:strconv"
-
-HttpErrors :: enum {
-    NONE,
-    MALFORMED_HTTP_REQUEST,
-}
 
 RawRequest :: struct {
     text: ^string,
@@ -18,7 +12,10 @@ RawRequest :: struct {
 Request :: struct {
     text: string,
 
-    m: Method
+    method: Method,
+    target: string,
+    body: string,
+    fields: map[string]string,
 }
 
 Method :: enum {
@@ -34,7 +31,7 @@ Method :: enum {
     TRACE,
 }
 
-parse_http_request :: proc(raw_text: ^[dynamic]byte) -> (r: Request, err: HttpErrors) {
+parse_http_request :: proc(raw_text: [dynamic]byte) -> (r: Request, err: HttpErrors) {
     r.text = strings.clone_from_bytes(raw_text[:])
     rr := RawRequest { text = &r.text, offset = 0 }
 
@@ -54,7 +51,19 @@ parse_http_request :: proc(raw_text: ^[dynamic]byte) -> (r: Request, err: HttpEr
     fields := field_line(&rr) or_return
     eat_crlf(&rr) or_return
 
+    body := message_body(&rr)
+
+    r.method = method
+    r.target = target
+    r.body = body
+    r.fields = fields
+
     return r, .NONE
+}
+
+@(private)
+message_body :: proc(rr: ^RawRequest) -> string {
+    return rr.text[rr.offset:len(rr.text)]
 }
 
 @(private)

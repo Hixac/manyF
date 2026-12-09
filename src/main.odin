@@ -3,6 +3,7 @@ package main
 import "core:os"
 import "core:fmt"
 import "core:strconv"
+import "core:c"
 import srv "server"
 import clt "client"
 import px "core:sys/posix"
@@ -54,7 +55,18 @@ main :: proc() {
             os.exit(1)
         }
 
-        r, err := http.parse_http_request(&buf)  // ignores status-line
-        fmt.println(err)
+        r, err := http.parse_http_request(buf)  // ignores status-line
+        fmt.println(r)
+        if r.target == "/send_me_404" {
+            response, err := http.create_response(404, nil, "")
+            if err != nil {
+                fmt.println(err)
+                os.exit(1)
+            }
+            response_text := http.response_to_text(response)
+            px.send(client.socket, raw_data(response_text), cast(c.size_t)len(response_text), nil)
+        }
+
+        clt.close_client(client)
     }
 }

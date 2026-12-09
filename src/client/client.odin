@@ -1,6 +1,7 @@
 package client
 
 import px "core:sys/posix"
+import "../http"
 import srv "../server"
 
 Client :: struct {
@@ -22,6 +23,11 @@ accept_client :: proc(server: ^srv.Server) -> (Client, srv.Error) {
     client.addr = client_in
 
     return client, .NONE
+}
+
+close_client :: proc(client: ^Client) {
+    http.close(client.socket)
+    client.socket = 0
 }
 
 BUFFER_SIZE :: 1024

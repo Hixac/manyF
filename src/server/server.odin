@@ -3,10 +3,11 @@ package server
 import px "core:sys/posix"
 import "core:c"
 import "core:strings"
+import "../http"
 
 Server :: struct {
     socket: px.FD,
-    endpoint: Endpoint
+    endpoint: Endpoint,
 }
 
 Endpoint :: struct {
@@ -51,6 +52,6 @@ start_tcp_server :: proc(address: string, port: u16) -> (Server, Error) {
 }
 
 stop_tcp_server :: proc(server: ^Server) {
-    px.close(server.socket)
+    http.close(server.socket)
     server.socket = 0
 }
