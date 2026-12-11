@@ -18,17 +18,15 @@ Response :: struct {
     body: string
 }
 
-create_response :: proc(status_code: u16, fields: map[string]string, body: string) -> (r: Response, err: HttpErrors) {
-    if status_code < 100 || status_code > 599 {
-        return r, .MALFORMED_HTTP_RESPONSE
-    }
+create_response :: proc(status_code: u16, fields: map[string]string, body: string) -> (r: Response) {
+    if status_code < 100 || status_code > 599 do panic("Wrong status code")
 
     r.version = .ONE_ONE
     r.status_code = status_code
     r.fields = fields
     r.body = body
 
-    return r, .NONE
+    return r
 }
 
 response_to_text :: proc(r: Response) -> string {

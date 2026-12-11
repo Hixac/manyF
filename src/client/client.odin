@@ -2,39 +2,22 @@ package client
 
 import px "core:sys/posix"
 import "../http"
-import srv "../server"
 
 Client :: struct {
     socket: px.FD,
     addr: px.sockaddr_in
 }
 
-accept_client :: proc(server: ^srv.Server) -> (Client, srv.Error) {
-    client := Client {}
-
-    client_in := px.sockaddr_in {}
-
-    client_len: px.socklen_t = size_of(client_in)
-    client_fd := px.accept(server.socket, cast(^px.sockaddr)&client_in, &client_len)
-
-    if client_fd < 0 do return {}, .AT_ACCEPT
-
-    client.socket = client_fd
-    client.addr = client_in
-
-    return client, .NONE
-}
-
-close_client :: proc(client: ^Client) {
+close :: proc(client: ^Client) {
     http.close(client.socket)
     client.socket = 0
 }
 
 BUFFER_SIZE :: 1024
 // return allocated on the heap \[dynamic\]byte that needs to be freed later
-receive :: proc(client: ^Client) -> ([dynamic]byte, srv.Error) {
-    buf, err := make([dynamic]byte, BUFFER_SIZE)
-    if err != .None do return {}, .AT_MAKE
+receive :: proc(client: ^Client) -> [dynamic]byte {
+    // allocator can be changed in the future
+    buf := make([dynamic]byte, BUFFER_SIZE)
 
     looped := 1
     for {
@@ -47,11 +30,11 @@ receive :: proc(client: ^Client) -> ([dynamic]byte, srv.Error) {
 
         if read == 0 do break
         if read < BUFFER_SIZE do break
-        if read < 0 do return {}, .AT_RECEIVE
+        if read < 0 do panic("Failed to read data")
 
         resize(&buf, BUFFER_SIZE * (looped + 1))
         looped += 1
     }
 
-    return buf, .NONE
+    return buf
 }

@@ -3,10 +3,7 @@ package main
 import "core:os"
 import "core:fmt"
 import "core:strconv"
-import "core:c"
 import srv "server"
-import clt "client"
-import px "core:sys/posix"
 import "http"
 
 help :: proc() {
@@ -33,40 +30,13 @@ main :: proc() {
     port, ok := parse_args()
     if !ok do os.exit(1)
 
-    server, err := srv.start_tcp_server("127.0.0.1", cast(u16)port)
-    defer srv.stop_tcp_server(&server)
-    if err != .NONE {
-        fmt.println(err)
-        fmt.println(px.errno())
-        os.exit(1)
-    }
+    server := srv.init_tcp_server("127.0.0.1", cast(u16)port)
 
-    for {
-        client, err_srv := clt.accept_client(&server)
-        if err_srv != nil {
-            fmt.println(err_srv)
-            os.exit(1)
-        }
+    srv.add_route(&server, "/send_me_404",
+        proc(r: http.Request) -> http.Response {
+            response := http.create_response(404, nil, "")
+            return response
+        })
 
-        buf, err_clt := clt.receive(&client)
-        defer delete(buf)
-        if err_clt != nil {
-            fmt.println(err_clt)
-            os.exit(1)
-        }
-
-        r, err := http.parse_http_request(buf)  // ignores status-line
-        fmt.println(r)
-        if r.target == "/send_me_404" {
-            response, err := http.create_response(404, nil, "")
-            if err != nil {
-                fmt.println(err)
-                os.exit(1)
-            }
-            response_text := http.response_to_text(response)
-            px.send(client.socket, raw_data(response_text), cast(c.size_t)len(response_text), nil)
-        }
-
-        clt.close_client(client)
-    }
+    srv.start_server(server)
 }

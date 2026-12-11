@@ -7,7 +7,6 @@ import px "core:sys/posix"
 HttpErrors :: enum {
     NONE,
     MALFORMED_HTTP_REQUEST,
-    MALFORMED_HTTP_RESPONSE,
 }
 
 close :: proc(socket: px.FD, loc := #caller_location) {
